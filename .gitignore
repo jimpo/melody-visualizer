@@ -3,5 +3,6 @@ target/
 .claude/
 *.local.md
 FOREGENT.md
-.worktreeinclude
+.dotfiles
+
 

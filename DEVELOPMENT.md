@@ -555,35 +555,44 @@ along with the score at that lag, never aligned away.
 
 All eval audio is rendered from MIDI through FluidSynth with a piano whose
 volume envelope we wrote ourselves, so the reference spectrum
-([`src/reference.rs`](src/reference.rs)) describes it exactly. Everything is in
-`eval/soundfont/`:
+([`src/reference.rs`](src/reference.rs)) describes it exactly.
 
-| File | What |
+| Where | What |
 |---|---|
-| `generaluser.sf2` | The tuning set's piano, cut from GeneralUser GS |
-| `fluidr3.sf2` | The held-out set's piano, cut from FluidR3 GM: a different recording, to check the chain is not tuned to one timbre |
-| `manifest.toml` | Each source's URL, licence and checksums, and the checksum of what was derived |
-| `build.py` | Cuts the pianos out of the sources and writes the envelope into them |
-| `render.py` | MIDI to WAV through FluidSynth |
-| `sf2.py` | A small SoundFont 2 reader and writer used by `build.py` |
+| `eval/soundfont/` (crate `eval-soundfont`) | The `Envelope` shared with the MIDI generator; behind the `build` feature, the SoundFont reader and writer, the cut, the source download and the render tool. Its `eval-soundfont` binary has `build` and `render` subcommands |
+| `eval/soundfont/manifest.toml` | Each source's URL, licence and checksums |
+| `eval/soundfont-data/` (crate `eval-soundfont-data`) | A build script that builds the SoundFonts into its `OUT_DIR`; `eval_soundfont_data::path("generaluser")` finds them |
+
+Two pianos are built, neither committed: `generaluser` (the tuning set's, cut
+from GeneralUser GS) and `fluidr3` (the held-out set's, cut from FluidR3 GM: a
+different recording, to check the chain is not tuned to one timbre).
+
+`eval-soundfont-data` is a dev-dependency of the plugin only, so a plugin build
+never downloads or builds anything: the SoundFonts are built the first time
+`cargo test` (or `cargo bench`) is. That downloads the sources (about 180 MB) to
+`target/soundfont-sources/`, checks them against the manifest and cuts the
+pianos. If it cannot (offline), it warns and the tests that need the SoundFonts
+skip; set `EVAL_SOUNDFONT_DIR` to a directory of already-built SoundFonts to use
+those instead, and `EVAL_SOUNDFONT_SOURCES` to keep the sources elsewhere.
 
 ```bash
-uv run eval/soundfont/build.py                                   # rebuild both SoundFonts
-python3 eval/soundfont/render.py --soundfont eval/soundfont/generaluser.sf2 song.mid song.wav
+cargo run -p eval-soundfont --features build -- build --out DIR   # write both SoundFonts to DIR
+cargo run -p eval-soundfont --features build -- render --soundfont DIR/generaluser.sf2 song.mid song.wav
 ```
 
-`render.py` needs `fluidsynth` on the PATH (or `$FLUIDSYNTH`). It turns reverb
+`render` needs `fluidsynth` on the PATH (or `$FLUIDSYNTH`). It turns reverb
 and chorus off, so no note gets a tail the reference does not know about, and
 fixes the sample rate (44.1 kHz), gain, polyphony and core count, so renders are
 identical from run to run. A FluidSynth built without libsndfile works too: the
 tool takes raw PCM and writes the WAV header itself.
 
-`build.py` reads the envelope from the plugin's own `Config` (the
-`[spectrum_generator.envelope]` table of `eval --dump-config`), so the MIDI
-generator and the SoundFont are set from one set of numbers. Change
-`Envelope::default()` and the SoundFonts must be rebuilt: the envelope test
-fails until they are. It needs `uv` (it runs with numpy) and downloads the
-sources to `target/soundfont-sources/`, checking them against the manifest.
+The envelope comes from `Envelope::default()`, the same numbers the MIDI
+generator uses (the type lives in `eval-soundfont` for that reason), so the two
+cannot drift apart: change it and the SoundFonts rebuild with the next build.
+`build --config chain.toml` takes the `[spectrum_generator.envelope]` table of a
+plugin config (`eval --dump-config`) instead. `derived_sha256` in the manifest is
+what the build produced last time; a build that differs warns, which is expected
+when the envelope or the build changed, and means a different libm otherwise.
 
 Why the SoundFonts are cut down, not used as they are:
 
@@ -607,7 +616,7 @@ Why the SoundFonts are cut down, not used as they are:
 notes at several velocities across the keyboard, measures the energy at each
 note's fundamental over time, and compares it to the MIDI generator's envelope
 (within 1 dB, and 0.5 dB for the velocity curve). It needs `fluidsynth` and
-skips without it, unless `REQUIRE_FLUIDSYNTH` is set. It is a test, not a
+skips without it (or without the built SoundFonts), unless `REQUIRE_FLUIDSYNTH` is set. It is a test, not a
 source of data.
 
 The envelope's fade rate is 96 dB per `decay` or `release` time, not 100:

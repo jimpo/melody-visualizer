@@ -1,0 +1,11 @@
+[package]
+name = "eval-soundfont-data"
+version = "0.1.0"
+edition = "2024"
+publish = false
+build = "build.rs"
+
+# Only a dev-dependency of the plugin: the SoundFonts are built when its tests
+# are, never for a plugin build.
+[build-dependencies]
+eval-soundfont = { path = "../soundfont", features = ["build"] }

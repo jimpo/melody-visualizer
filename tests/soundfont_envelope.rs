@@ -1,19 +1,19 @@
 //! The eval SoundFonts' envelope against the MIDI generator's.
 //!
-//! `eval/soundfont/` holds two pianos whose volume envelope was written into
-//! the SoundFont from `Envelope::default()`. This renders single notes across
+//! `eval-soundfont-data`'s build script cuts two pianos whose volume envelope is
+//! written into the SoundFont from `Envelope::default()`. This renders single notes across
 //! the keyboard and at several velocities through FluidSynth, measures the
 //! level of each note's fundamental over time, and compares it to the level
 //! the MIDI generator gives the same note. It is a test, not a source of data:
 //! if it fails, the reference spectrum does not describe the eval audio.
 //!
-//! It needs `fluidsynth` (on the PATH, or at `$FLUIDSYNTH`) and `python3`
-//! for the render tool. Without them it skips, unless `$REQUIRE_FLUIDSYNTH` is
-//! set, which CI should do.
+//! It needs `fluidsynth` (on the PATH, or at `$FLUIDSYNTH`) and the built
+//! SoundFonts. Without them it skips, unless `$REQUIRE_FLUIDSYNTH` is set, which
+//! CI should do.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
+use eval_soundfont::render;
 use melody_visualizer::reference::{self, KEYS};
 use melody_visualizer::spectrum::generators::midi::Envelope;
 use midly::num::{u4, u7, u15, u24, u28};
@@ -46,12 +46,16 @@ const VELOCITY_TOLERANCE_DB: f64 = 0.5;
 
 #[test]
 fn rendered_notes_follow_the_midi_generators_envelope() {
-	let Some(fluidsynth) = find_fluidsynth() else {
+	let fluidsynth = render::find_fluidsynth();
+	let built = SOUNDFONTS
+		.iter()
+		.all(|id| eval_soundfont_data::path(id).is_some());
+	let (Some(fluidsynth), true) = (fluidsynth, built) else {
 		assert!(
 			std::env::var_os("REQUIRE_FLUIDSYNTH").is_none(),
-			"REQUIRE_FLUIDSYNTH is set but fluidsynth was not found"
+			"REQUIRE_FLUIDSYNTH is set but fluidsynth or the built SoundFonts are missing"
 		);
-		eprintln!("skipped: fluidsynth not found");
+		eprintln!("skipped: fluidsynth not found, or the SoundFonts did not build");
 		return;
 	};
 	let envelope = Envelope::default();
@@ -60,6 +64,7 @@ fn rendered_notes_follow_the_midi_generators_envelope() {
 
 	let mut failures = Vec::new();
 	for soundfont in SOUNDFONTS {
+		let soundfont_path = eval_soundfont_data::path(soundfont).expect("checked above");
 		for key in KEYS_TESTED {
 			let notes: Vec<_> = VELOCITIES
 				.iter()
@@ -73,7 +78,7 @@ fn rendered_notes_follow_the_midi_generators_envelope() {
 			let bytes = midi_file(&notes);
 			std::fs::write(&midi, &bytes).unwrap();
 			let wav = dir.join("notes.wav");
-			render(&fluidsynth, soundfont, &midi, &wav);
+			render(&fluidsynth, &soundfont_path, &midi, &wav);
 			let heard = read_mono(&wav);
 
 			let end = notes.len() as f64 * SPACING;
@@ -136,32 +141,9 @@ fn rendered_notes_follow_the_midi_generators_envelope() {
 	assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-fn find_fluidsynth() -> Option<PathBuf> {
-	if let Some(path) = std::env::var_os("FLUIDSYNTH") {
-		return Some(path.into());
-	}
-	let path = std::env::var_os("PATH")?;
-	std::env::split_paths(&path)
-		.map(|dir| dir.join("fluidsynth"))
-		.find(|candidate| candidate.is_file())
-}
-
 /// Renders through the eval render tool, the one way eval audio is made.
-fn render(fluidsynth: &Path, soundfont: &str, midi: &Path, wav: &Path) {
-	let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("eval/soundfont");
-	let status = Command::new("python3")
-		.arg(root.join("render.py"))
-		.arg("--soundfont")
-		.arg(root.join(format!("{soundfont}.sf2")))
-		.arg("--rate")
-		.arg(SAMPLE_RATE.to_string())
-		.arg(midi)
-		.arg(wav)
-		.env("FLUIDSYNTH", fluidsynth)
-		.stderr(std::process::Stdio::null())
-		.status()
-		.expect("python3 runs the render tool");
-	assert!(status.success(), "render.py failed for {soundfont}");
+fn render(fluidsynth: &Path, soundfont: &Path, midi: &Path, wav: &Path) {
+	render::render(fluidsynth, soundfont, midi, wav, SAMPLE_RATE).expect("the render tool renders");
 }
 
 /// A Standard MIDI File of `(key, velocity, on, off)` notes in seconds, with

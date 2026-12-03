@@ -5,7 +5,7 @@ authors = ["Jim Posen <jim.posen@gmail.com>"]
 edition = "2024"
 
 [workspace]
-members = ["xtask"]
+members = ["xtask", "eval/soundfont", "eval/soundfont-data"]
 
 [lib]
 # `cdylib` is the CLAP plugin; `lib` lets `main.rs` build the standalone app.
@@ -19,6 +19,7 @@ testing = []
 
 [dependencies]
 derive_more = { version = "2", features = ["display", "from", "error"] }
+eval-soundfont = { path = "eval/soundfont" }
 futures = "0.3.5"
 futures-timer = "3.0.2"
 hound = "3.5.1"
@@ -37,6 +38,10 @@ tracing-log = { version = "0.2", default-features = false, features = ["log-trac
 
 [dev-dependencies]
 melody-visualizer = { path = ".", features = ["testing"] }
+# The SoundFont tooling, for `tests/soundfont_envelope.rs`, and the SoundFonts
+# it renders with, which `eval-soundfont-data`'s build script builds.
+eval-soundfont = { path = "eval/soundfont", features = ["build"] }
+eval-soundfont-data = { path = "eval/soundfont-data" }
 # Only the harness. The plotting and HTML report features pull a large tree and
 # the benchmarks report their numbers in the terminal.
 criterion = { version = "0.8", default-features = false, features = [

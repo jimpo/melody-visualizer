@@ -1,11 +1,13 @@
-# The source SoundFonts the eval pianos are cut from. `build.py` downloads each,
-# checks both checksums, and writes a derived SoundFont with a known envelope.
+# The source SoundFonts the eval pianos are cut from. `eval-soundfont-data`'s
+# build script (or `cargo run -p eval-soundfont -- build`) downloads each, checks
+# both checksums, and writes a derived SoundFont with a known envelope.
 #
 # The sources are not committed (30 and 148 MB); they download to
-# target/soundfont-sources/. The derived SoundFonts are small and are committed
-# beside this file, so the tests need neither the sources nor numpy. Both
-# licences allow redistributing a modified file. `derived_sha256` is what the
-# build must produce, so a change to the build or the envelope shows as a diff.
+# target/soundfont-sources/. Neither are the derived SoundFonts: they are built
+# into the build's output directory. Both licences allow redistributing a
+# modified file. `derived_sha256` is what the build produced when this was last
+# updated; the build warns when it differs, so a change to the build or the
+# envelope shows.
 
 # The tuning set's piano. Its piano samples are short loops.
 [[source]]
